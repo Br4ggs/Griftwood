@@ -24,8 +24,10 @@ const int SCREEN_HEIGHT = 480;
 const uint32_t mapHeight = 40;
 const uint32_t mapWidth = 40;
 
+//Unused
 const float FOV = 3.14159 / 4.0;
-const float maxDepth = 12.0f;
+
+const float maxDepth = 3.0f;
 
 //Player constants
 const float walkSpeed = 5.0f;
@@ -337,6 +339,19 @@ void set_pixel(SDL_Surface* surface, int x, int y, Uint32 pixel)
 	pixels[(y * surface->w) + x] = pixel;
 }
 
+Uint32 darken_pixel(Uint32 pixel, Uint8 darken)
+{
+	Uint8 b = pixel;
+	Uint8 g = (pixel >> 8);
+	Uint8 r = (pixel >> 16);
+
+	b = (darken < b) ? b - darken : 0;
+	g = (darken < g) ? g - darken : 0;
+	r = (darken < r) ? r - darken : 0;
+
+	return b | (g << 8) | (r << 16);
+}
+
 SDL_Surface* loadSurface(std::string path)
 {
 	SDL_Surface* optimizedSurface = NULL;
@@ -393,6 +408,8 @@ void render()
 	//TODO: research and improve
 	for (int y = SCREEN_HEIGHT - 1; y >= SCREEN_HEIGHT * 0.5f; y--)
 	{	
+		Uint8 subtract = 255 - (Uint8)(255 / (SCREEN_HEIGHT * 0.5) * y);
+
 		//2 vectors for leftmost and rightmost ray
 		float vector1X = dirX - perpX;
 		float vector1Y = dirY - perpY;
@@ -419,13 +436,17 @@ void render()
 			int texY = (int)(floorTexture->h * (floorY - std::floor(floorY))) & (floorTexture->h - 1);
 			Uint32* spritePixels = (Uint32*)floorTexture->pixels;
 			Uint32 pixel = spritePixels[(texY * floorTexture->w) + texX];
+			pixel = darken_pixel(pixel, subtract);
+
 			set_pixel(screen, x, y, pixel);
 
 			texX = (int)(ceilingTexture->w * (floorX - std::floor(floorX))) & (ceilingTexture->h - 1);
 			texY = (int)(ceilingTexture->h * (floorY - std::floor(floorY))) & (ceilingTexture->h - 1);
 			spritePixels = (Uint32*)ceilingTexture->pixels;
 			pixel = spritePixels[(texY * ceilingTexture->w) + texX];
-			pixel = (pixel >> 1) & 8355711; // make a bit darker;
+			//pixel = (pixel >> 1) & 8355711; // make a bit darker;
+			pixel = darken_pixel(pixel, subtract);
+
 			set_pixel(screen, x, SCREEN_HEIGHT - y - 1, pixel);
 
 			floorX += floorStepX;
@@ -530,29 +551,18 @@ void render()
 		int floor = lineheight * 0.5f + SCREEN_HEIGHT * 0.5f;
 		if (floor >= SCREEN_HEIGHT) floor = SCREEN_HEIGHT - 1;
 
-		//float wallX; //sample coordinate for texture, normalized
-		Uint8 r = 0;
-		Uint8 g = 0;
-		Uint8 b = 0;
-
 		double wallX;
 		if (side == 0) //use y-coordinate
 		{
 			wallX = playerY + perpWallDist * vectorY;
 			//set draw color to green
 			//SDL_SetRenderDrawColor(renderer, 0x00, 0xFF, 0x00, 0xFF);
-			r = 0x00;
-			g = 0xFF;
-			b = 0x00;
 		}
 		else //use x-coordinate
 		{
 			wallX = playerX + perpWallDist * vectorX;
 			//set draw color to red
 			//SDL_SetRenderDrawColor(renderer, 0xFF, 0x00, 0x00, 0xFF);
-			r = 0xFF;
-			g = 0x00;
-			b = 0x00;
 		}
 
 		//wallX gotta be normalized
@@ -575,25 +585,15 @@ void render()
 			if (side == 1)
 			{
 				//make pixel darker for Y sides of the maze by a color shift
-				pixel = (pixel >> 1) & 8355711;
+				//TODO: make more subtle
+				//pixel = (pixel >> 1) & 8355711;
 			}
 
+			float perpWallDistClamped = (perpWallDist < maxDepth) ? perpWallDist : maxDepth;
+			Uint8 subtract = (Uint8)((255 / maxDepth) * perpWallDistClamped);
+			pixel = darken_pixel(pixel, subtract);
+
 			set_pixel(screen, x, y, pixel);
-
-			//if (perpWallDist < maxDepth)
-			//{
-				//float texY = texPos;
-				//Draw(x, y, spriteWall->SampleGlyph(texX, texY), spriteWall->SampleColour(texX, texY));
-				//texPos += step;
-				//draw wall
-				//SDL_RenderDrawPoint(renderer, x, y);
-
-			//}
-			//else //primarily doing this to prevent any weird rendering due to rounding errors from far distances
-			//{
-			//	//Draw(x, y, PIXEL_SOLID, FG_BLACK);
-			//	//draw black
-			//}
 		}
 
 		//update zbuffer using perpendicular wall distance
@@ -621,6 +621,9 @@ void render()
 		//object position relative to player
 		float objectX = object->x - playerX;
 		float objectY = object->y - playerY;
+		
+		//TODO: can we do this without expensive squareroot operations?
+		float dist = std::sqrt((objectX * objectX) + (objectY * objectY));
 
 		//calculate determinant using camera matrix
 		// [ perpX dirX ] -1                                       [ dirY   -dirX ]
@@ -669,9 +672,15 @@ void render()
 					Uint32* spritePixels = (Uint32*)object->sprite->pixels;
 					Uint32 pixel = spritePixels[(texY * object->sprite->w) + texX];
 
+					//the +2 is just so sprite objects are a little bit lighter then the rest of the surroundings
+					float distClamped = (dist < maxDepth + 2) ? dist : maxDepth + 2;
+					Uint8 subtract = (Uint8)((255 / (maxDepth + 2)) * distClamped);
+
 					//if pixel is not black (transparent color) then draw it
+					//TODO: use a different color for transparent stuff
 					if ((pixel & 0x00FFFFFF) != 0)
 					{
+						pixel = darken_pixel(pixel, subtract);
 						set_pixel(screen, x, y, pixel);
 					}
 				}
