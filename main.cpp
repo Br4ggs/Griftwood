@@ -551,8 +551,6 @@ void render()
 		int floor = lineheight * 0.5f + SCREEN_HEIGHT * 0.5f;
 		if (floor >= SCREEN_HEIGHT) floor = SCREEN_HEIGHT - 1;
 
-		//float wallX; //sample coordinate for texture, normalized
-
 		double wallX;
 		if (side == 0) //use y-coordinate
 		{
@@ -587,6 +585,7 @@ void render()
 			if (side == 1)
 			{
 				//make pixel darker for Y sides of the maze by a color shift
+				//TODO: make more subtle
 				//pixel = (pixel >> 1) & 8355711;
 			}
 
@@ -595,21 +594,6 @@ void render()
 			pixel = darken_pixel(pixel, subtract);
 
 			set_pixel(screen, x, y, pixel);
-
-			//if (perpWallDist < maxDepth)
-			//{
-				//float texY = texPos;
-				//Draw(x, y, spriteWall->SampleGlyph(texX, texY), spriteWall->SampleColour(texX, texY));
-				//texPos += step;
-				//draw wall
-				//SDL_RenderDrawPoint(renderer, x, y);
-
-			//}
-			//else //primarily doing this to prevent any weird rendering due to rounding errors from far distances
-			//{
-			//	//Draw(x, y, PIXEL_SOLID, FG_BLACK);
-			//	//draw black
-			//}
 		}
 
 		//update zbuffer using perpendicular wall distance
